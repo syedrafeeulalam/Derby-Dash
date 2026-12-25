@@ -1,0 +1,2085 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Derby Dash 3D</title>
+    <!-- Tailwind CSS for crisp modern UI -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js r128 from CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Google Fonts: Fredoka for arcade headings & Inter for clean stats -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background: #0b1914;
+            color: #f8fafc;
+            overflow: hidden;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            margin: 0;
+            padding: 0;
+        }
+        h1, h2, h3, .font-arcade {
+            font-family: 'Fredoka', sans-serif;
+        }
+        #threeCanvasContainer {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 0;
+        }
+        #threeCanvasContainer canvas {
+            display: block;
+            width: 100% !important;
+            height: 100% !important;
+        }
+        .glass-panel {
+            background: rgba(11, 22, 20, 0.78);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+        }
+        .btn-arcade {
+            transition: all 0.14s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35), 0 8px 16px rgba(0, 0, 0, 0.28);
+        }
+        .btn-arcade:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 0 rgba(0, 0, 0, 0.35), 0 12px 20px rgba(0, 0, 0, 0.32);
+        }
+        .btn-arcade:active:not(:disabled) {
+            transform: translateY(2px);
+            box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35), 0 4px 8px rgba(0, 0, 0, 0.25);
+        }
+        .btn-arcade:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        @keyframes popIn {
+            0% { transform: scale(0.75); opacity: 0; }
+            75% { transform: scale(1.04); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-pop {
+            animation: popIn 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        }
+        .custom-scroll::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: rgba(255,255,255,0.05);
+            border-radius: 999px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: rgba(255,255,255,0.28);
+            border-radius: 999px;
+        }
+        input[type="color"] {
+            -webkit-appearance: none;
+            border: 2px solid rgba(255,255,255,0.35);
+            border-radius: 0.75rem;
+            padding: 0;
+            cursor: pointer;
+            background: none;
+        }
+        input[type="color"]::-webkit-color-swatch-wrapper {
+            padding: 2px;
+        }
+        input[type="color"]::-webkit-color-swatch {
+            border: none;
+            border-radius: 0.5rem;
+        }
+    </style>
+</head>
+<body class="w-screen h-screen overflow-hidden">
+
+    <!-- FULLSCREEN 3D THREE.JS VIEWPORT -->
+    <div id="threeCanvasContainer"></div>
+
+    <!-- TOP HEADER (Always visible on Menu, minimal during Race) -->
+    <header id="topBar" class="fixed top-0 left-0 right-0 z-30 flex items-center justify-between px-3 sm:px-6 py-2.5 sm:py-3 pointer-events-none">
+        <!-- Brand Logo -->
+        <div class="flex items-center gap-2.5 pointer-events-auto">
+            <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-400 to-green-700 flex items-center justify-center shadow-lg border-2 border-emerald-200/50">
+                <span class="text-2xl leading-none" aria-hidden="true">🏇</span>
+            </div>
+            <div class="hidden sm:block">
+                <h1 class="text-2xl font-bold tracking-wide text-white drop-shadow leading-none">
+                    DERBY <span class="text-amber-400">DASH</span> <span class="text-xs px-1.5 py-0.5 rounded bg-emerald-500/30 border border-emerald-300/40 text-emerald-200 align-middle">3D</span>
+                </h1>
+                <p class="text-[10px] text-emerald-200/90 font-semibold tracking-widest uppercase">
+                    Grand Turf Championship
+                </p>
+            </div>
+        </div>
+
+        <!-- Currency Pills & Utility Controls -->
+        <div class="flex items-center gap-2 pointer-events-auto">
+            <!-- Credits -->
+            <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-full glass-panel border border-amber-400/40 shadow-lg">
+                <span class="text-base leading-none">🪙</span>
+                <span id="uiCredits" class="font-arcade text-base sm:text-lg font-bold text-amber-300">200</span>
+            </div>
+            <!-- Route Tokens -->
+            <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-full glass-panel border border-sky-400/40 shadow-lg">
+                <span class="text-base leading-none">🎟️</span>
+                <span id="uiTokens" class="font-arcade text-base sm:text-lg font-bold text-sky-300">0</span>
+            </div>
+            <!-- Mute Toggle -->
+            <button id="muteBtn" title="Toggle Sound" class="btn-arcade w-9 h-9 rounded-full glass-panel border border-white/25 flex items-center justify-center text-base">
+                <span id="muteIcon">🔊</span>
+            </button>
+            <!-- Refresh Progress (Clearly Labeled) -->
+            <button id="resetBtn" title="Refresh Progress — Reset all data" class="btn-arcade px-3 h-9 rounded-full bg-rose-600/90 hover:bg-rose-500 border border-rose-300/60 text-white text-xs font-bold flex items-center gap-1.5 shadow-lg">
+                <span>↺</span><span class="hidden sm:inline">Refresh Progress</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- IN-RACE HUD OVERLAY -->
+    <div id="raceHud" class="hidden fixed inset-0 z-20 pointer-events-none flex flex-col justify-between p-3 sm:p-5">
+        <!-- Top Row: Position/Lap/Speed (Left) + Minimap (Right) -->
+        <div class="flex items-start justify-between gap-3 mt-12 sm:mt-14">
+            <!-- Left Stats Stack -->
+            <div class="flex flex-col gap-2">
+                <div class="glass-panel rounded-2xl px-3.5 py-2 border border-white/20 shadow-xl flex items-center gap-4">
+                    <div>
+                        <div class="text-[10px] uppercase tracking-wider text-slate-300 font-bold">Position</div>
+                        <div class="flex items-baseline gap-1">
+                            <span id="hudPos" class="font-arcade text-2xl sm:text-3xl font-bold text-amber-300 leading-none">1st</span>
+                            <span class="text-xs text-slate-400 font-bold">/ 6</span>
+                        </div>
+                    </div>
+                    <div class="w-px h-8 bg-white/15"></div>
+                    <div>
+                        <div class="text-[10px] uppercase tracking-wider text-slate-300 font-bold">Lap</div>
+                        <div id="hudLap" class="font-arcade text-xl sm:text-2xl font-bold text-emerald-300 leading-none">1 / 2</div>
+                    </div>
+                </div>
+
+                <div class="glass-panel rounded-2xl px-3.5 py-1.5 border border-white/15 shadow-lg flex items-center gap-3 text-xs font-bold">
+                    <div>
+                        <span class="text-slate-400 uppercase text-[10px] mr-1">Time</span>
+                        <span id="hudTime" class="font-arcade text-base text-white">0.0s</span>
+                    </div>
+                    <div class="w-px h-4 bg-white/15"></div>
+                    <div>
+                        <span class="text-slate-400 uppercase text-[10px] mr-1">Speed</span>
+                        <span id="hudSpeed" class="font-arcade text-base text-amber-300">0 km/h</span>
+                    </div>
+                </div>
+
+                <!-- Dynamic Action Feedback Badge (e.g. JUMP!, DUCK!, HIT!) -->
+                <div id="actionBadge" class="hidden self-start px-3 py-1 rounded-full font-arcade text-sm font-bold shadow-lg animate-pop"></div>
+            </div>
+
+            <!-- Right Corner Minimap -->
+            <div class="glass-panel rounded-2xl p-2 border border-white/25 shadow-2xl flex flex-col items-center">
+                <div class="w-full flex items-center justify-between px-1 mb-1">
+                    <span id="hudRouteName" class="text-[10px] font-bold uppercase tracking-wider text-emerald-300">Meadow Loop</span>
+                    <span id="hudPlayerTag" class="text-[9px] font-bold text-amber-300 truncate max-w-[70px]">● YOU</span>
+                </div>
+                <canvas id="minimapCanvas" width="150" height="150" class="w-[116px] h-[116px] sm:w-[148px] sm:h-[148px] rounded-xl bg-slate-950/75 border border-white/10"></canvas>
+            </div>
+        </div>
+
+        <!-- Bottom Row: Compact Key Hint & Touch Controls -->
+        <div class="flex items-end justify-between gap-2 w-full">
+            <!-- Key Hint (Desktop) -->
+            <div class="hidden md:flex items-center gap-2 glass-panel px-3.5 py-2 rounded-2xl border border-white/15 text-[11px] font-semibold text-slate-200">
+                <kbd class="px-1.5 py-0.5 rounded bg-white/15 border border-white/25 font-mono">W/S</kbd><span>Accel/Brake</span>
+                <span class="text-white/25">|</span>
+                <kbd class="px-1.5 py-0.5 rounded bg-white/15 border border-white/25 font-mono">A/D</kbd><span>Steer</span>
+                <span class="text-white/25">|</span>
+                <kbd class="px-1.5 py-0.5 rounded bg-white/15 border border-white/25 font-mono">SPACE</kbd><span>Jump</span>
+                <span class="text-white/25">|</span>
+                <kbd class="px-1.5 py-0.5 rounded bg-white/15 border border-white/25 font-mono">SHIFT</kbd><span>Duck</span>
+            </div>
+
+            <!-- Mobile / Touch On-Screen Controls -->
+            <div class="flex md:hidden items-end justify-between w-full pointer-events-auto gap-2">
+                <div class="flex gap-1.5">
+                    <button id="tLeft" class="w-12 h-12 rounded-2xl glass-panel border border-white/25 font-bold text-xl active:bg-emerald-500/40">◀</button>
+                    <button id="tRight" class="w-12 h-12 rounded-2xl glass-panel border border-white/25 font-bold text-xl active:bg-emerald-500/40">▶</button>
+                </div>
+                <div class="flex gap-1.5">
+                    <button id="tDuck" class="px-3.5 h-12 rounded-2xl bg-sky-500/85 text-slate-950 font-arcade font-bold text-sm border border-sky-200">DUCK</button>
+                    <button id="tJump" class="px-4 h-12 rounded-2xl bg-amber-400/95 text-slate-950 font-arcade font-bold text-sm border border-amber-100">JUMP</button>
+                </div>
+            </div>
+
+            <!-- Pause / Exit to Menu Button -->
+            <button id="exitRaceBtn" class="pointer-events-auto btn-arcade px-3 py-1.5 rounded-xl glass-panel border border-white/20 text-xs font-bold text-slate-200 hover:text-white">
+                ✕ Menu
+            </button>
+        </div>
+    </div>
+
+    <!-- COUNTDOWN OVERLAY -->
+    <div id="countdownOverlay" class="hidden fixed inset-0 z-30 flex items-center justify-center pointer-events-none">
+        <div id="countdownText" class="font-arcade text-8xl sm:text-9xl font-bold text-amber-300 drop-shadow-[0_10px_0_rgba(0,0,0,0.7)] animate-pop">
+            3
+        </div>
+    </div>
+
+    <!-- MAIN MENU OVERLAY (Floating over live rotating 3D scene) -->
+    <div id="menuOverlay" class="fixed inset-0 z-20 flex flex-col justify-end sm:justify-center items-center p-2 sm:p-5 pt-16 sm:pt-16 pointer-events-none">
+        <div class="w-full max-w-5xl max-h-[82vh] glass-panel rounded-3xl shadow-2xl border border-white/20 flex flex-col overflow-hidden pointer-events-auto">
+            <!-- Navigation Tabs + START CTA -->
+            <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-white/10 bg-slate-950/40">
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <button data-tab="routes" class="tab-btn btn-arcade px-3.5 py-2 rounded-xl font-arcade text-sm font-bold bg-gradient-to-b from-emerald-400 to-emerald-600 text-slate-950">
+                        🗺️ Routes
+                    </button>
+                    <button data-tab="stable" class="tab-btn btn-arcade px-3.5 py-2 rounded-xl font-arcade text-sm font-bold bg-slate-800 text-slate-200 border border-white/10">
+                        🐴 Horses
+                    </button>
+                    <button data-tab="skins" class="tab-btn btn-arcade px-3.5 py-2 rounded-xl font-arcade text-sm font-bold bg-slate-800 text-slate-200 border border-white/10">
+                        🎨 Skin Shop
+                    </button>
+                    <button data-tab="studio" class="tab-btn btn-arcade px-3.5 py-2 rounded-xl font-arcade text-sm font-bold bg-slate-800 text-slate-200 border border-white/10">
+                        ✨ Custom Studio
+                    </button>
+                    <button data-tab="profiles" class="tab-btn btn-arcade px-3.5 py-2 rounded-xl font-arcade text-sm font-bold bg-slate-800 text-slate-200 border border-white/10">
+                        👤 Profiles
+                    </button>
+                </div>
+
+                <button id="startRaceBtn" class="btn-arcade px-6 py-2.5 rounded-2xl bg-gradient-to-b from-amber-300 via-amber-400 to-orange-500 text-slate-950 font-arcade text-base sm:text-lg font-bold tracking-wide border-2 border-amber-100/70 flex items-center gap-2">
+                    <span>🏁</span><span>START RACE</span>
+                </button>
+            </div>
+
+            <!-- Scrollable Tab Body -->
+            <div class="flex-1 overflow-y-auto custom-scroll p-4">
+                <!-- TAB 1: ROUTES & CONTROLS -->
+                <div id="tab-routes" class="tab-panel space-y-4">
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3" id="routeGrid"></div>
+
+                    <!-- Compact Controls Card -->
+                    <div class="rounded-2xl bg-slate-950/60 border border-white/10 p-3.5 flex flex-wrap items-center justify-between gap-3">
+                        <div class="flex items-center gap-2">
+                            <span class="text-xl">🎮</span>
+                            <div>
+                                <div class="font-arcade text-sm text-white leading-tight">Controls</div>
+                                <div class="text-[11px] text-slate-400">Keyboard or touch buttons</div>
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap gap-2 text-xs font-semibold text-slate-200">
+                            <span class="px-2.5 py-1 rounded-xl bg-white/10 border border-white/15"><kbd class="text-amber-300 font-mono">W / ↑</kbd> Accelerate</span>
+                            <span class="px-2.5 py-1 rounded-xl bg-white/10 border border-white/15"><kbd class="text-amber-300 font-mono">S / ↓</kbd> Brake</span>
+                            <span class="px-2.5 py-1 rounded-xl bg-white/10 border border-white/15"><kbd class="text-amber-300 font-mono">A / D</kbd> Steer</span>
+                            <span class="px-2.5 py-1 rounded-xl bg-white/10 border border-white/15"><kbd class="text-emerald-300 font-mono">SPACE</kbd> Jump Fence</span>
+                            <span class="px-2.5 py-1 rounded-xl bg-white/10 border border-white/15"><kbd class="text-sky-300 font-mono">SHIFT</kbd> Duck Banner</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- TAB 2: HORSES / STABLE -->
+                <div id="tab-stable" class="tab-panel hidden space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h2 class="font-arcade text-lg text-white">Horse Stable</h2>
+                            <p class="text-xs text-slate-300">Pick horses with higher speed, jump power, or agility to conquer tougher tracks.</p>
+                        </div>
+                        <span class="text-[11px] font-semibold text-amber-300 bg-amber-400/10 border border-amber-400/30 px-2.5 py-1 rounded-full">
+                            Live 3D Preview Active
+                        </span>
+                    </div>
+                    <div id="horseGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+                </div>
+
+                <!-- TAB 3: SKIN SHOP -->
+                <div id="tab-skins" class="tab-panel hidden space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h2 class="font-arcade text-lg text-white">Rider & Horse Skin Shop</h2>
+                            <p class="text-xs text-slate-300">Unlock and equip signature coat, mane, and jockey colors with Credits.</p>
+                        </div>
+                        <span class="text-[11px] font-semibold text-emerald-300 bg-emerald-400/10 border border-emerald-400/30 px-2.5 py-1 rounded-full">
+                            Updates 3D Pedestal Instantly
+                        </span>
+                    </div>
+                    <div id="skinGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+                </div>
+
+                <!-- TAB 4: CUSTOM STUDIO -->
+                <div id="tab-studio" class="tab-panel hidden space-y-4">
+                    <div id="studioLocked" class="rounded-2xl bg-slate-950/70 border border-amber-400/35 p-5 text-center space-y-3">
+                        <div class="text-4xl">✨</div>
+                        <h2 class="font-arcade text-2xl text-amber-300">Custom Skin & Horse Studio</h2>
+                        <p class="text-xs sm:text-sm text-slate-300 max-w-lg mx-auto">
+                            Design your own signature racer with custom colors for Coat, Mane, Saddle, Rider Jersey, and Helmet.
+                        </p>
+                        <button id="unlockStudioBtn" type="button" class="btn-arcade px-6 py-3 rounded-2xl bg-gradient-to-b from-amber-300 to-amber-500 text-slate-950 font-arcade text-base font-bold border border-amber-100">
+                            ✨ Unlock Custom Studio — 🪙 1,500 Credits
+                        </button>
+                        <p id="studioCostHint" class="text-[11px] text-slate-400"></p>
+                    </div>
+
+                    <div id="studioUnlocked" class="hidden rounded-2xl bg-slate-950/70 border border-emerald-400/35 p-4 space-y-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <h2 class="font-arcade text-xl text-white">Custom Racer Color Studio</h2>
+                                <p class="text-xs text-slate-300">Pick any color below—your 3D preview and saved profile update automatically.</p>
+                            </div>
+                            <button id="equipCustomBtn" type="button" class="btn-arcade px-4 py-2 rounded-xl bg-emerald-400 text-slate-950 font-arcade text-xs font-bold">
+                                ✓ Equip Custom Look
+                            </button>
+                        </div>
+
+                        <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                            <label class="flex flex-col items-center gap-1.5 bg-slate-900/80 p-3 rounded-2xl border border-white/10 text-xs font-semibold text-slate-200">
+                                <span>Horse Coat</span>
+                                <input id="colCoat" type="color" class="w-12 h-10">
+                            </label>
+                            <label class="flex flex-col items-center gap-1.5 bg-slate-900/80 p-3 rounded-2xl border border-white/10 text-xs font-semibold text-slate-200">
+                                <span>Mane & Tail</span>
+                                <input id="colMane" type="color" class="w-12 h-10">
+                            </label>
+                            <label class="flex flex-col items-center gap-1.5 bg-slate-900/80 p-3 rounded-2xl border border-white/10 text-xs font-semibold text-slate-200">
+                                <span>Saddle</span>
+                                <input id="colSaddle" type="color" class="w-12 h-10">
+                            </label>
+                            <label class="flex flex-col items-center gap-1.5 bg-slate-900/80 p-3 rounded-2xl border border-white/10 text-xs font-semibold text-slate-200">
+                                <span>Rider / Skin</span>
+                                <input id="colJersey" type="color" class="w-12 h-10">
+                            </label>
+                            <label class="flex flex-col items-center gap-1.5 bg-slate-900/80 p-3 rounded-2xl border border-white/10 text-xs font-semibold text-slate-200">
+                                <span>Helmet</span>
+                                <input id="colHelmet" type="color" class="w-12 h-10">
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- TAB 5: PLAYER & BOT PROFILES -->
+                <div id="tab-profiles" class="tab-panel hidden space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h2 class="font-arcade text-lg text-white">Racer Profiles & Game History</h2>
+                            <p class="text-xs text-slate-300">Inspect your profile or any of the 5 AI bots, edit your name, and view recent races.</p>
+                        </div>
+                    </div>
+                    <!-- Profile Selector Pills -->
+                    <div id="profileSelector" class="flex flex-wrap gap-2"></div>
+                    <!-- Active Profile Card -->
+                    <div id="profileDetail" class="rounded-2xl bg-slate-950/65 border border-white/15 p-4 space-y-4"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- POST-RACE PODIUM OVERLAY -->
+    <div id="resultsOverlay" class="hidden fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-6 bg-slate-950/75 backdrop-blur-sm">
+        <div class="w-full max-w-xl glass-panel rounded-3xl p-4 sm:p-6 border-2 border-amber-400/40 shadow-2xl animate-pop max-h-[92vh] overflow-y-auto custom-scroll">
+            <div class="text-center mb-3">
+                <div id="resEmoji" class="text-5xl mb-1 leading-none">🏆</div>
+                <h2 id="resTitle" class="font-arcade text-3xl sm:text-4xl font-bold text-amber-300">1st Place!</h2>
+                <p id="resSub" class="text-xs sm:text-sm text-slate-300">Race complete!</p>
+            </div>
+
+            <!-- 1st / 2nd / 3rd Podium Cards -->
+            <div id="podiumGrid" class="grid grid-cols-3 gap-2 mb-4 items-end"></div>
+
+            <!-- Rewards Row -->
+            <div class="grid grid-cols-3 gap-2 mb-4">
+                <div class="bg-slate-900/80 rounded-2xl p-2.5 text-center border border-white/10">
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Your Time</div>
+                    <div id="resTime" class="font-arcade text-lg font-bold text-white">0.0s</div>
+                </div>
+                <div id="resCreditBox" class="bg-amber-500/20 rounded-2xl p-2.5 text-center border border-amber-400/40">
+                    <div class="text-[10px] uppercase tracking-wider text-amber-200 font-bold">Credits</div>
+                    <div id="resCreditDelta" class="font-arcade text-lg font-bold text-amber-300">+250</div>
+                </div>
+                <div class="bg-sky-500/20 rounded-2xl p-2.5 text-center border border-sky-400/40">
+                    <div class="text-[10px] uppercase tracking-wider text-sky-200 font-bold">Route Tokens</div>
+                    <div id="resTokenDelta" class="font-arcade text-lg font-bold text-sky-300">+2</div>
+                </div>
+            </div>
+
+            <!-- Full Standings -->
+            <div id="fullStandings" class="space-y-1 mb-5"></div>
+
+            <!-- Action Buttons -->
+            <div class="flex flex-wrap gap-2">
+                <button id="resRaceAgainBtn" class="btn-arcade flex-1 min-w-[130px] py-3 rounded-2xl bg-gradient-to-b from-emerald-400 to-emerald-600 text-slate-950 font-arcade text-base font-bold">
+                    🏁 Race Again
+                </button>
+                <button id="resRoutesBtn" class="btn-arcade flex-1 min-w-[120px] py-3 rounded-2xl bg-sky-400 text-slate-950 font-arcade text-base font-bold">
+                    🗺️ Routes
+                </button>
+                <button id="resShopBtn" class="btn-arcade flex-1 min-w-[110px] py-3 rounded-2xl bg-amber-400 text-slate-950 font-arcade text-base font-bold">
+                    🎨 Shop
+                </button>
+                <button id="resProfilesBtn" class="btn-arcade flex-1 min-w-[110px] py-3 rounded-2xl bg-purple-400 text-slate-950 font-arcade text-base font-bold">
+                    👤 Profiles
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom Confirm Reset Modal -->
+    <div id="resetModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+        <div class="glass-panel rounded-3xl p-6 max-w-sm w-full text-center border border-rose-400/40 shadow-2xl animate-pop">
+            <div class="text-4xl mb-2">⚠️</div>
+            <h3 class="font-arcade text-2xl text-white mb-2">Refresh All Progress?</h3>
+            <p class="text-sm text-slate-300 mb-5">All credits, Route Tokens, unlocked routes, horses, skins, custom colors, custom name, and game history for you and all bots will be permanently deleted.</p>
+            <div class="flex gap-3">
+                <button id="cancelResetBtn" class="btn-arcade flex-1 py-2.5 rounded-xl bg-slate-700 text-white font-bold">Cancel</button>
+                <button id="confirmResetBtn" class="btn-arcade flex-1 py-2.5 rounded-xl bg-rose-600 text-white font-bold">Yes, Refresh</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom Confirm Reset Modal -->
+    <div id="resetModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+        <div class="glass-panel rounded-3xl p-6 max-w-sm w-full text-center border border-rose-400/40 shadow-2xl animate-pop">
+            <div class="text-4xl mb-2">⚠️</div>
+            <h3 class="font-arcade text-2xl text-white mb-2">Reset All Progress?</h3>
+            <p class="text-sm text-slate-300 mb-5">Credits, Route Tokens, unlocked routes, horses, skins, and Custom Studio will be reset.</p>
+            <div class="flex gap-3">
+                <button id="cancelResetBtn" class="btn-arcade flex-1 py-2.5 rounded-xl bg-slate-700 text-white font-bold">Cancel</button>
+                <button id="confirmResetBtn" class="btn-arcade flex-1 py-2.5 rounded-xl bg-rose-600 text-white font-bold">Yes, Reset</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-300">
+        <div id="toastText" class="px-5 py-2.5 rounded-full bg-slate-900/95 border border-emerald-400/60 text-white font-semibold text-sm shadow-2xl"></div>
+    </div>
+
+    <script>
+        /* =========================================================================
+           DERBY DASH 3D - Complete Three.js Engine
+           Closed-Loop Catmull-Rom Spline Tracks, 6 Racers (Player + 5 AI Bots),
+           Jump & Duck Obstacles, Route Tokens, Horse Breeds, Skin Shop & Studio.
+           ========================================================================= */
+
+        // ---------- 1. DATA DEFINITIONS ----------
+
+        const STUDIO_COST = 1500;
+        const TRACK_WIDTH = 14; // usable track width in world units
+        const LANE_LIMIT = 5.4; // lateral steering limit (-5.4 to +5.4)
+
+        const ROUTES = [
+            {
+                id: 'meadow_loop',
+                name: 'Meadow Loop',
+                difficulty: 'Easy',
+                diffColor: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40',
+                laps: 2,
+                tokenCost: 0,
+                obstacleCount: 10,
+                aiBaseSkill: 0.86,
+                theme: {
+                    skyTop: 0x38bdf8,
+                    fog: 0xbae6fd,
+                    ground: 0x228b22,
+                    track: 0xb08968,
+                    rail: 0xffffff,
+                    treeLeaves: 0x15803d
+                },
+                points: [
+                    [0, 0, -55], [48, 0, -50], [72, 0, -15],
+                    [68, 0, 35], [35, 0, 58], [-25, 0, 56],
+                    [-68, 0, 30], [-70, 0, -22], [-42, 0, -52]
+                ]
+            },
+            {
+                id: 'canyon_run',
+                name: 'Canyon Run',
+                difficulty: 'Medium',
+                diffColor: 'bg-amber-500/20 text-amber-300 border-amber-400/40',
+                laps: 3,
+                tokenCost: 2,
+                obstacleCount: 14,
+                aiBaseSkill: 0.92,
+                theme: {
+                    skyTop: 0xfb923c,
+                    fog: 0xfed7aa,
+                    ground: 0xb45309,
+                    track: 0x92400e,
+                    rail: 0xfef3c7,
+                    treeLeaves: 0x713f12
+                },
+                points: [
+                    [0, 0, -68], [60, 0, -62], [88, 0, -18],
+                    [62, 0, 22], [82, 0, 58], [28, 0, 74],
+                    [-24, 0, 48], [-74, 0, 62], [-90, 0, 12],
+                    [-60, 0, -45]
+                ]
+            },
+            {
+                id: 'alpine_summit',
+                name: 'Alpine Summit',
+                difficulty: 'Hard',
+                diffColor: 'bg-sky-500/20 text-sky-300 border-sky-400/40',
+                laps: 3,
+                tokenCost: 4,
+                obstacleCount: 18,
+                aiBaseSkill: 0.97,
+                theme: {
+                    skyTop: 0x0ea5e9,
+                    fog: 0xe0f2fe,
+                    ground: 0xdbeafe,
+                    track: 0x64748b,
+                    rail: 0xe2e8f0,
+                    treeLeaves: 0x0f766e
+                },
+                points: [
+                    [0, 0, -78], [72, 0, -70], [98, 0, -25],
+                    [78, 0, 32], [32, 0, 42], [18, 0, 82],
+                    [-45, 0, 78], [-88, 0, 36], [-64, 0, -10],
+                    [-85, 0, -56]
+                ]
+            },
+            {
+                id: 'royal_grand_prix',
+                name: 'Royal Grand Prix',
+                difficulty: 'Expert',
+                diffColor: 'bg-purple-500/20 text-purple-300 border-purple-400/40',
+                laps: 4,
+                tokenCost: 7,
+                obstacleCount: 22,
+                aiBaseSkill: 1.02,
+                theme: {
+                    skyTop: 0x4f46e5,
+                    fog: 0xc7d2fe,
+                    ground: 0x065f46,
+                    track: 0x7c2d12,
+                    rail: 0xfacc15,
+                    treeLeaves: 0x047857
+                },
+                points: [
+                    [0, 0, -86], [78, 0, -82], [112, 0, -34],
+                    [92, 0, 18], [52, 0, 26], [68, 0, 74],
+                    [10, 0, 92], [-42, 0, 62], [-96, 0, 70],
+                    [-110, 0, 10], [-74, 0, -38], [-52, 0, -78]
+                ]
+            }
+        ];
+
+        const HORSES = [
+            {
+                id: 'meadow_runner', name: 'Meadow Runner', role: 'Balanced', cost: 0,
+                desc: 'Steady and reliable all-rounder for learning the turns.',
+                stats: { speed: 70, jump: 72, accel: 74 },
+                maxSpeed: 31, accel: 17, jumpVel: 15.5, steerSpeed: 12
+            },
+            {
+                id: 'thunderbolt', name: 'Thunderbolt', role: 'Speedster', cost: 250,
+                desc: 'Blistering top speed down the straightaways.',
+                stats: { speed: 94, jump: 62, accel: 78 },
+                maxSpeed: 35.5, accel: 19, jumpVel: 14.2, steerSpeed: 11.5
+            },
+            {
+                id: 'skyjumper', name: 'Skyjumper', role: 'Hurdler', cost: 300,
+                desc: 'Huge leaping power easily clears tall fences and logs.',
+                stats: { speed: 76, jump: 98, accel: 80 },
+                maxSpeed: 32.5, accel: 18.5, jumpVel: 18.8, steerSpeed: 13
+            },
+            {
+                id: 'shadow_stride', name: 'Shadow Stride', role: 'Agile', cost: 450,
+                desc: 'Razor-sharp steering and rapid acceleration out of corners.',
+                stats: { speed: 88, jump: 82, accel: 96 },
+                maxSpeed: 34.5, accel: 23, jumpVel: 16.5, steerSpeed: 15.5
+            },
+            {
+                id: 'titan_hoof', name: 'Titan Hoof', role: 'Powerhouse', cost: 650,
+                desc: 'Elite speed, mighty jump, and rock-solid stability.',
+                stats: { speed: 95, jump: 90, accel: 88 },
+                maxSpeed: 36, accel: 21, jumpVel: 17.5, steerSpeed: 13.5
+            }
+        ];
+
+        const SKINS = [
+            { id: 'classic_bay', name: 'Classic Bay', cost: 0, coat: '#8B4513', mane: '#2b1608', saddle: '#f8fafc', jersey: '#ef4444', helmet: '#b91c1c' },
+            { id: 'midnight_shadow', name: 'Midnight Shadow', cost: 180, coat: '#1e293b', mane: '#020617', saddle: '#06b6d4', jersey: '#0891b2', helmet: '#0e7490' },
+            { id: 'golden_palomino', name: 'Golden Palomino', cost: 280, coat: '#eab308', mane: '#fef08a', saddle: '#9333ea', jersey: '#a855f7', helmet: '#6b21a8' },
+            { id: 'snowfall_frost', name: 'Snowfall Frost', cost: 380, coat: '#f1f5f9', mane: '#93c5fd', saddle: '#0284c7', jersey: '#38bdf8', helmet: '#0369a1' },
+            { id: 'inferno_blaze', name: 'Inferno Blaze', cost: 520, coat: '#7f1d1d', mane: '#f97316', saddle: '#fb923c', jersey: '#ea580c', helmet: '#9a3412' },
+            { id: 'royal_emerald', name: 'Royal Emerald', cost: 700, coat: '#064e3b', mane: '#fde047', saddle: '#10b981', jersey: '#059669', helmet: '#facc15' }
+        ];
+
+        const BOT_NAMES = ['Comet', 'Valkyrie', 'Starlight', 'Duke', 'Zephyr', 'Titan', 'Nova', 'Blaze'];
+
+        // Fixed roster of 5 AI Bots with persistent profiles
+        const BOT_ROSTER = [
+            { id: 'bot_0', name: 'Thunder', horseId: 'thunderbolt', skinId: 'inferno_blaze' },
+            { id: 'bot_1', name: 'Blaze', horseId: 'meadow_runner', skinId: 'classic_bay' },
+            { id: 'bot_2', name: 'Storm', horseId: 'skyjumper', skinId: 'snowfall_frost' },
+            { id: 'bot_3', name: 'Comet', horseId: 'shadow_stride', skinId: 'golden_palomino' },
+            { id: 'bot_4', name: 'Shadow', horseId: 'titan_hoof', skinId: 'midnight_shadow' }
+        ];
+
+        // Rewards table for 6 racers
+        const CREDIT_REWARDS = { 1: 250, 2: 150, 3: 80, 4: 25, 5: 0, 6: -40 };
+        const TOKEN_REWARDS = { 1: 3, 2: 2, 3: 1, 4: 1, 5: 0, 6: 0 };
+
+        // ---------- 2. PERSISTENCE ----------
+
+        const SAVE_KEY = 'derby_dash_3d_save_v1';
+
+        function defaultProfile(id, name, isPlayer = false) {
+            return { id, name, isPlayer, firsts: 0, seconds: 0, thirds: 0, races: 0, history: [] };
+        }
+
+        function defaultProfiles() {
+            const p = { player: defaultProfile('player', 'Player', true) };
+            BOT_ROSTER.forEach(b => { p[b.id] = defaultProfile(b.id, b.name, false); });
+            return p;
+        }
+
+        function defaultSave() {
+            return {
+                playerName: 'Player',
+                credits: 200,
+                tokens: 0,
+                unlockedRoutes: ['meadow_loop'],
+                selectedRoute: 'meadow_loop',
+                unlockedHorses: ['meadow_runner'],
+                selectedHorse: 'meadow_runner',
+                unlockedSkins: ['classic_bay'],
+                equippedSkin: 'classic_bay',
+                studioUnlocked: false,
+                customSkin: {
+                    coat: '#d97706',
+                    mane: '#1e293b',
+                    saddle: '#f43f5e',
+                    jersey: '#22c55e',
+                    helmet: '#facc15'
+                },
+                muted: false,
+                profiles: defaultProfiles()
+            };
+        }
+
+        function loadSave() {
+            try {
+                const raw = localStorage.getItem(SAVE_KEY);
+                if (!raw) return defaultSave();
+                const parsed = Object.assign(defaultSave(), JSON.parse(raw));
+                if (!parsed.profiles) parsed.profiles = defaultProfiles();
+                if (!parsed.profiles.player) parsed.profiles.player = defaultProfile('player', parsed.playerName || 'Player', true);
+                BOT_ROSTER.forEach(b => {
+                    if (!parsed.profiles[b.id]) parsed.profiles[b.id] = defaultProfile(b.id, b.name, false);
+                });
+                parsed.profiles.player.name = parsed.playerName || 'Player';
+                // Ensure any existing saved histories are strictly capped at 20 entries
+                Object.values(parsed.profiles).forEach(prof => {
+                    if (Array.isArray(prof.history) && prof.history.length > 20) {
+                        prof.history = prof.history.slice(0, 20);
+                    }
+                });
+                return parsed;
+            } catch {
+                return defaultSave();
+            }
+        }
+
+        let save = loadSave();
+        let activeProfileId = 'player';
+        function persistSave() {
+            try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {}
+        }
+
+        function getActiveSkinColors() {
+            if (save.equippedSkin === 'custom' && save.studioUnlocked) {
+                return save.customSkin;
+            }
+            return SKINS.find(s => s.id === save.equippedSkin) || SKINS[0];
+        }
+
+        // ---------- 3. WEB AUDIO SYNTHESIZER ----------
+
+        class SoundFX {
+            constructor() { this.ctx = null; }
+            ready() {
+                if (save.muted) return false;
+                if (!this.ctx) {
+                    const AC = window.AudioContext || window.webkitAudioContext;
+                    if (AC) this.ctx = new AC();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+                return !!this.ctx;
+            }
+            tone(freq, endFreq, dur, type = 'sine', vol = 0.14, delay = 0) {
+                if (!this.ready()) return;
+                const t = this.ctx.currentTime + delay;
+                const o = this.ctx.createOscillator();
+                const g = this.ctx.createGain();
+                o.type = type;
+                o.frequency.setValueAtTime(freq, t);
+                if (endFreq) o.frequency.exponentialRampToValueAtTime(endFreq, t + dur);
+                g.gain.setValueAtTime(vol, t);
+                g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+                o.connect(g); g.connect(this.ctx.destination);
+                o.start(t); o.stop(t + dur + 0.02);
+            }
+            click() { this.tone(520, 680, 0.07, 'triangle', 0.08); }
+            jump() { this.tone(240, 580, 0.16, 'sine', 0.14); }
+            duck() { this.tone(210, 110, 0.12, 'triangle', 0.12); }
+            hit() { this.tone(130, 42, 0.25, 'sawtooth', 0.18); }
+            lap() {
+                this.tone(587.33, null, 0.12, 'triangle', 0.14, 0);
+                this.tone(880, null, 0.24, 'triangle', 0.14, 0.1);
+            }
+            countdown(go) { this.tone(go ? 880 : 440, go ? 1174 : null, go ? 0.35 : 0.18, 'triangle', 0.16); }
+            finish(p) {
+                const seq = p <= 3 ? [523, 659, 784, 1046] : [330, 294, 262];
+                seq.forEach((f, i) => this.tone(f, null, 0.28, 'triangle', 0.15, i * 0.1));
+            }
+        }
+        const sfx = new SoundFX();
+
+        // ---------- 4. THREE.JS SCENE SETUP ----------
+
+        const container = document.getElementById('threeCanvasContainer');
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.5, 600);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        container.appendChild(renderer.domElement);
+
+        // Lighting
+        const hemiLight = new THREE.HemisphereLight(0xffffff, 0x3b6e3b, 0.85);
+        scene.add(hemiLight);
+
+        const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.1);
+        sunLight.position.set(80, 120, 60);
+        sunLight.castShadow = true;
+        sunLight.shadow.mapSize.width = 2048;
+        sunLight.shadow.mapSize.height = 2048;
+        sunLight.shadow.camera.near = 10;
+        sunLight.shadow.camera.far = 320;
+        const sd = 110;
+        sunLight.shadow.camera.left = -sd;
+        sunLight.shadow.camera.right = sd;
+        sunLight.shadow.camera.top = sd;
+        sunLight.shadow.camera.bottom = -sd;
+        scene.add(sunLight);
+
+        // World Groups
+        const worldGroup = new THREE.Group();
+        scene.add(worldGroup);
+
+        let trackCurve = null;
+        let trackLength = 1;
+        let currentRoute = ROUTES[0];
+        let obstacles = []; // { u, laneOffset, width, type: 'low'|'overhead', mesh }
+        let racers = [];
+        let playerRacer = null;
+        let minimapPoints = [];
+
+        // Reusable Geometries for performance
+        const tempVec = new THREE.Vector3();
+        const tempTan = new THREE.Vector3();
+        const tempRight = new THREE.Vector3();
+        const UP = new THREE.Vector3(0, 1, 0);
+
+        // ---------- 5. 3D HORSE & JOCKEY BUILDER ----------
+
+        function createHorseMesh(colors) {
+            const group = new THREE.Group();
+            const coatMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(colors.coat), roughness: 0.65 });
+            const maneMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(colors.mane), roughness: 0.8 });
+            const saddleMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(colors.saddle), roughness: 0.5 });
+            const jerseyMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(colors.jersey), roughness: 0.45 });
+            const helmetMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(colors.helmet), roughness: 0.35, metalness: 0.2 });
+            const skinMat = new THREE.MeshStandardMaterial({ color: 0xfcd5b5, roughness: 0.6 });
+            const hoofMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 });
+
+            // Body pivot (for jumping pitch & ducking crouch)
+            const bodyPivot = new THREE.Group();
+            bodyPivot.position.y = 1.45;
+            group.add(bodyPivot);
+
+            // Torso
+            const torso = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.95, 2.35), coatMat);
+            torso.castShadow = true;
+            bodyPivot.add(torso);
+
+            // Saddle blanket
+            const saddle = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.55, 0.95), saddleMat);
+            saddle.position.set(0, 0.25, -0.05);
+            bodyPivot.add(saddle);
+
+            // Neck
+            const neck = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.05, 0.65), coatMat);
+            neck.position.set(0, 0.72, 1.05);
+            neck.rotation.x = 0.48;
+            neck.castShadow = true;
+            bodyPivot.add(neck);
+
+            // Head & Snout
+            const headGroup = new THREE.Group();
+            headGroup.position.set(0, 1.25, 1.45);
+            bodyPivot.add(headGroup);
+
+            const head = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.48, 0.88), coatMat);
+            head.position.set(0, 0, 0.2);
+            head.rotation.x = 0.25;
+            head.castShadow = true;
+            headGroup.add(head);
+
+            // Ears
+            const earGeo = new THREE.ConeGeometry(0.1, 0.28, 4);
+            const earL = new THREE.Mesh(earGeo, coatMat);
+            earL.position.set(-0.16, 0.34, -0.05);
+            const earR = earL.clone();
+            earR.position.x = 0.16;
+            headGroup.add(earL, earR);
+
+            // Mane
+            const mane = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.95, 0.28), maneMat);
+            mane.position.set(0, 0.78, 0.82);
+            mane.rotation.x = 0.48;
+            bodyPivot.add(mane);
+
+            // Tail
+            const tail = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.85, 0.26), maneMat);
+            tail.position.set(0, 0.05, -1.32);
+            tail.rotation.x = -0.35;
+            bodyPivot.add(tail);
+
+            // 4 Animated Legs
+            const legGeo = new THREE.BoxGeometry(0.26, 1.25, 0.26);
+            const hoofGeo = new THREE.BoxGeometry(0.28, 0.22, 0.28);
+            const legPositions = [
+                [-0.36, -0.35, 0.85],  // FL
+                [0.36, -0.35, 0.85],   // FR
+                [-0.36, -0.35, -0.85], // BL
+                [0.36, -0.35, -0.85]   // BR
+            ];
+            const legs = legPositions.map(([x, y, z]) => {
+                const pivot = new THREE.Group();
+                pivot.position.set(x, y, z);
+                const leg = new THREE.Mesh(legGeo, coatMat);
+                leg.position.y = -0.52;
+                leg.castShadow = true;
+                const hoof = new THREE.Mesh(hoofGeo, hoofMat);
+                hoof.position.y = -1.1;
+                pivot.add(leg, hoof);
+                bodyPivot.add(pivot);
+                return pivot;
+            });
+
+            // Jockey Rider Pivot (ducks low when Shift is held)
+            const jockeyPivot = new THREE.Group();
+            jockeyPivot.position.set(0, 0.55, -0.05);
+            bodyPivot.add(jockeyPivot);
+
+            const jTorso = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.72, 0.42), jerseyMat);
+            jTorso.position.y = 0.42;
+            jTorso.castShadow = true;
+            jockeyPivot.add(jTorso);
+
+            const jHead = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 10), skinMat);
+            jHead.position.set(0, 0.96, 0.05);
+            jockeyPivot.add(jHead);
+
+            const jHelmet = new THREE.Mesh(new THREE.SphereGeometry(0.29, 10, 10, 0, Math.PI * 2, 0, Math.PI * 0.58), helmetMat);
+            jHelmet.position.set(0, 0.98, 0.05);
+            jockeyPivot.add(jHelmet);
+
+            return {
+                group, bodyPivot, jockeyPivot, legs, tail,
+                mats: { coatMat, maneMat, saddleMat, jerseyMat, helmetMat }
+            };
+        }
+
+        // ---------- 6. TRACK & SCENERY BUILDER ----------
+
+        function buildTrackWorld(route) {
+            currentRoute = route;
+            while (worldGroup.children.length > 0) {
+                worldGroup.remove(worldGroup.children[0]);
+            }
+            obstacles = [];
+
+            // Sky & Fog Theme
+            scene.background = new THREE.Color(route.theme.skyTop);
+            scene.fog = new THREE.FogExp2(route.theme.fog, 0.0028);
+
+            // Ground Plane
+            const ground = new THREE.Mesh(
+                new THREE.PlaneGeometry(520, 520),
+                new THREE.MeshStandardMaterial({ color: route.theme.ground, roughness: 0.95 })
+            );
+            ground.rotation.x = -Math.PI / 2;
+            ground.position.y = -0.08;
+            ground.receiveShadow = true;
+            worldGroup.add(ground);
+
+            // Closed-loop Catmull-Rom Spline
+            const pts = route.points.map(p => new THREE.Vector3(p[0], p[1], p[2]));
+            trackCurve = new THREE.CatmullRomCurve3(pts, true, 'catmullrom', 0.5);
+            trackLength = trackCurve.getLength();
+
+            // Precompute normalized minimap points
+            minimapPoints = [];
+            const mmSamples = 120;
+            for (let i = 0; i <= mmSamples; i++) {
+                const p = trackCurve.getPointAt(i / mmSamples);
+                minimapPoints.push({ x: p.x, z: p.z });
+            }
+
+            // Build Track Ribbon Mesh
+            const segments = 240;
+            const halfW = TRACK_WIDTH / 2;
+            const positions = [];
+            const uvs = [];
+            const indices = [];
+
+            for (let i = 0; i <= segments; i++) {
+                const u = i / segments;
+                const pt = trackCurve.getPointAt(u);
+                const tan = trackCurve.getTangentAt(u).normalize();
+                const right = new THREE.Vector3().crossVectors(tan, UP).normalize();
+
+                const leftP = pt.clone().addScaledVector(right, -halfW);
+                const rightP = pt.clone().addScaledVector(right, halfW);
+
+                positions.push(leftP.x, 0.02, leftP.z);
+                positions.push(rightP.x, 0.02, rightP.z);
+                uvs.push(0, u * 40, 1, u * 40);
+
+                if (i < segments) {
+                    const a = i * 2;
+                    const b = a + 1;
+                    const c = a + 2;
+                    const d = a + 3;
+                    indices.push(a, c, b, b, c, d);
+                }
+            }
+
+            const trackGeo = new THREE.BufferGeometry();
+            trackGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+            trackGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+            trackGeo.setIndex(indices);
+            trackGeo.computeVertexNormals();
+
+            const trackMesh = new THREE.Mesh(
+                trackGeo,
+                new THREE.MeshStandardMaterial({ color: route.theme.track, roughness: 0.9 })
+            );
+            trackMesh.receiveShadow = true;
+            worldGroup.add(trackMesh);
+
+            // Railings & Scenery Posts along both sides
+            const railMat = new THREE.MeshStandardMaterial({ color: route.theme.rail, roughness: 0.55 });
+            const postGeo = new THREE.BoxGeometry(0.28, 1.35, 0.28);
+            const treeTrunkGeo = new THREE.CylinderGeometry(0.45, 0.65, 3.2, 6);
+            const treeTrunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.9 });
+            const treeLeafGeo = new THREE.ConeGeometry(2.8, 6.2, 7);
+            const treeLeafMat = new THREE.MeshStandardMaterial({ color: route.theme.treeLeaves, roughness: 0.85 });
+
+            const railSteps = 110;
+            for (let i = 0; i < railSteps; i++) {
+                const u = i / railSteps;
+                const pt = trackCurve.getPointAt(u);
+                const tan = trackCurve.getTangentAt(u).normalize();
+                const right = new THREE.Vector3().crossVectors(tan, UP).normalize();
+                const angleY = Math.atan2(tan.x, tan.z);
+
+                [-halfW - 0.35, halfW + 0.35].forEach(offset => {
+                    const post = new THREE.Mesh(postGeo, railMat);
+                    post.position.copy(pt).addScaledVector(right, offset);
+                    post.position.y = 0.67;
+                    post.rotation.y = angleY;
+                    post.castShadow = true;
+                    worldGroup.add(post);
+                });
+
+                // Place stylized trees outside the track every few posts
+                if (i % 4 === 0 && i > 2) {
+                    const side = (i % 8 === 0) ? 1 : -1;
+                    const dist = halfW + 8 + Math.random() * 14;
+                    const tp = pt.clone().addScaledVector(right, side * dist);
+                    const trunk = new THREE.Mesh(treeTrunkGeo, treeTrunkMat);
+                    trunk.position.set(tp.x, 1.6, tp.z);
+                    trunk.castShadow = true;
+                    const leaves = new THREE.Mesh(treeLeafGeo, treeLeafMat);
+                    leaves.position.set(tp.x, 5.2, tp.z);
+                    leaves.castShadow = true;
+                    worldGroup.add(trunk, leaves);
+                }
+            }
+
+            // Start / Finish Archway & Checkered Strip at u = 0
+            const sPt = trackCurve.getPointAt(0);
+            const sTan = trackCurve.getTangentAt(0).normalize();
+            const sAngle = Math.atan2(sTan.x, sTan.z);
+
+            const archGroup = new THREE.Group();
+            archGroup.position.copy(sPt);
+            archGroup.rotation.y = sAngle;
+
+            const pillarMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
+            const bannerMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 });
+            const pL = new THREE.Mesh(new THREE.BoxGeometry(0.9, 8.2, 0.9), pillarMat);
+            pL.position.set(-halfW - 0.5, 4.1, 0);
+            pL.castShadow = true;
+            const pR = pL.clone();
+            pR.position.x = halfW + 0.5;
+            const topBar = new THREE.Mesh(new THREE.BoxGeometry(TRACK_WIDTH + 2.2, 1.5, 1.1), bannerMat);
+            topBar.position.set(0, 8.0, 0);
+            topBar.castShadow = true;
+
+            const startLine = new THREE.Mesh(
+                new THREE.PlaneGeometry(TRACK_WIDTH, 1.8),
+                new THREE.MeshBasicMaterial({ color: 0xffffff })
+            );
+            startLine.rotation.x = -Math.PI / 2;
+            startLine.position.y = 0.05;
+
+            archGroup.add(pL, pR, topBar, startLine);
+            worldGroup.add(archGroup);
+
+            // Spawn Obstacles along the loop (low fences to jump & overhead banners to duck)
+            const obsCount = route.obstacleCount;
+            const fenceMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.5 });
+            const whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 });
+            const overheadMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.4 });
+            const woodMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.85 });
+
+            for (let i = 0; i < obsCount; i++) {
+                const u = 0.06 + (i / obsCount) * 0.88;
+                const isOverhead = (i % 3 === 1); // mix of jump hurdles and duck crossbars
+                const pt = trackCurve.getPointAt(u);
+                const tan = trackCurve.getTangentAt(u).normalize();
+                const angleY = Math.atan2(tan.x, tan.z);
+
+                const oGroup = new THREE.Group();
+                oGroup.position.copy(pt);
+                oGroup.rotation.y = angleY;
+
+                let laneOffset = 0;
+                let width = TRACK_WIDTH * 0.92;
+
+                if (isOverhead) {
+                    // Overhead crossbar you must DUCK under (Shift)
+                    const legL = new THREE.Mesh(new THREE.BoxGeometry(0.45, 5.2, 0.45), woodMat);
+                    legL.position.set(-halfW, 2.6, 0);
+                    const legR = legL.clone();
+                    legR.position.x = halfW;
+                    const bar = new THREE.Mesh(new THREE.BoxGeometry(TRACK_WIDTH + 0.5, 1.4, 0.6), overheadMat);
+                    bar.position.set(0, 3.35, 0);
+                    bar.castShadow = true;
+                    oGroup.add(legL, legR, bar);
+                } else {
+                    // Low hurdle fence you must JUMP over (Space)
+                    const hurdle = new THREE.Mesh(new THREE.BoxGeometry(TRACK_WIDTH * 0.88, 1.35, 0.55), fenceMat);
+                    hurdle.position.set(0, 0.68, 0);
+                    hurdle.castShadow = true;
+                    const stripe = new THREE.Mesh(new THREE.BoxGeometry(TRACK_WIDTH * 0.88, 0.35, 0.58), whiteMat);
+                    stripe.position.set(0, 1.15, 0);
+                    oGroup.add(hurdle, stripe);
+                }
+
+                worldGroup.add(oGroup);
+                obstacles.push({ u, laneOffset, width, type: isOverhead ? 'overhead' : 'low', mesh: oGroup });
+            }
+        }
+
+        // ---------- 7. GAME STATE & INPUT ----------
+
+        let gameMode = 'menu'; // 'menu' | 'countdown' | 'racing' | 'results'
+        let countdownTimer = 0;
+        let lastCountInt = 4;
+        let raceTime = 0;
+        let menuOrbitAngle = 0;
+
+        const keys = { w: false, s: false, a: false, d: false, space: false, shift: false };
+
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'KeyW' || e.code === 'ArrowUp') keys.w = true;
+            if (e.code === 'KeyS' || e.code === 'ArrowDown') keys.s = true;
+            if (e.code === 'KeyA' || e.code === 'ArrowLeft') keys.a = true;
+            if (e.code === 'KeyD' || e.code === 'ArrowRight') keys.d = true;
+            if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+                if (!keys.shift && gameMode === 'racing') sfx.duck();
+                keys.shift = true;
+            }
+            if (e.code === 'Space') {
+                if (gameMode === 'racing') {
+                    e.preventDefault();
+                    triggerJump();
+                }
+            }
+        });
+        window.addEventListener('keyup', (e) => {
+            if (e.code === 'KeyW' || e.code === 'ArrowUp') keys.w = false;
+            if (e.code === 'KeyS' || e.code === 'ArrowDown') keys.s = false;
+            if (e.code === 'KeyA' || e.code === 'ArrowLeft') keys.a = false;
+            if (e.code === 'KeyD' || e.code === 'ArrowRight') keys.d = false;
+            if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') keys.shift = false;
+        });
+
+        // Mobile Touch Controls
+        function bindTouch(id, keyName, onPress) {
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                keys[keyName] = true;
+                if (onPress) onPress();
+            });
+            el.addEventListener('pointerup', () => { keys[keyName] = false; });
+            el.addEventListener('pointerleave', () => { keys[keyName] = false; });
+        }
+        bindTouch('tLeft', 'a');
+        bindTouch('tRight', 'd');
+        bindTouch('tDuck', 'shift', () => { if (gameMode === 'racing') sfx.duck(); });
+        document.getElementById('tJump').addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            triggerJump();
+        });
+
+        function triggerJump() {
+            if (gameMode !== 'racing' || !playerRacer || playerRacer.finished) return;
+            if (playerRacer.y <= 0.05 && playerRacer.stumbleTimer <= 0.1) {
+                playerRacer.vy = playerRacer.horse.jumpVel;
+                sfx.jump();
+                showActionBadge('JUMP!', 'bg-emerald-400 text-slate-950');
+            }
+        }
+
+        let badgeTimeout = null;
+        function showActionBadge(text, cls) {
+            const b = document.getElementById('actionBadge');
+            b.textContent = text;
+            b.className = `self-start px-3 py-1 rounded-full font-arcade text-sm font-bold shadow-lg animate-pop ${cls}`;
+            b.classList.remove('hidden');
+            clearTimeout(badgeTimeout);
+            badgeTimeout = setTimeout(() => b.classList.add('hidden'), 650);
+        }
+
+        function showToast(msg, border = 'border-emerald-400/60') {
+            const t = document.getElementById('toast');
+            const tx = document.getElementById('toastText');
+            tx.textContent = msg;
+            tx.className = `px-5 py-2.5 rounded-full bg-slate-900/95 border ${border} text-white font-semibold text-sm shadow-2xl`;
+            t.classList.remove('opacity-0'); t.classList.add('opacity-100');
+            clearTimeout(showToast._tm);
+            showToast._tm = setTimeout(() => {
+                t.classList.remove('opacity-100'); t.classList.add('opacity-0');
+            }, 2200);
+        }
+
+        // ---------- 8. RACE START & RACERS ----------
+
+        function clearRacers() {
+            racers.forEach(r => scene.remove(r.model.group));
+            racers = [];
+        }
+
+        function startRace() {
+            const route = ROUTES.find(r => r.id === save.selectedRoute) || ROUTES[0];
+            buildTrackWorld(route);
+            clearRacers();
+
+            const pHorse = HORSES.find(h => h.id === save.selectedHorse) || HORSES[0];
+            const pColors = getActiveSkinColors();
+
+            const totalRacers = 6;
+            const startOffsets = [-4.5, -2.7, -0.9, 0.9, 2.7, 4.5];
+            let botIdx = 0;
+
+            for (let i = 0; i < totalRacers; i++) {
+                const isPlayer = (i === 2);
+                const botInfo = isPlayer ? null : BOT_ROSTER[botIdx++];
+                const horse = isPlayer ? pHorse : (HORSES.find(h => h.id === botInfo.horseId) || HORSES[0]);
+                const colors = isPlayer ? pColors : (SKINS.find(s => s.id === botInfo.skinId) || SKINS[0]);
+                const model = createHorseMesh(colors);
+                scene.add(model.group);
+
+                const racer = {
+                    id: isPlayer ? 'player' : botInfo.id,
+                    name: isPlayer ? (save.playerName || 'Player') : botInfo.name,
+                    isPlayer,
+                    horse,
+                    colors,
+                    model,
+                    u: 0.002, // spline progress 0..1
+                    lap: 1,
+                    progress: 0.002, // lap-1 + u
+                    laneOffset: startOffsets[i],
+                    targetLane: startOffsets[i],
+                    speed: 0,
+                    y: 0,
+                    vy: 0,
+                    ducking: false,
+                    stumbleTimer: 0,
+                    legPhase: Math.random() * Math.PI * 2,
+                    hitCooldown: 0,
+                    finished: false,
+                    finishTime: 0,
+                    aiSkill: route.aiBaseSkill * (0.93 + Math.random() * 0.14)
+                };
+                positionRacerMesh(racer);
+                racers.push(racer);
+                if (isPlayer) playerRacer = racer;
+            }
+
+            raceTime = 0;
+            countdownTimer = 3.2;
+            lastCountInt = 4;
+            gameMode = 'countdown';
+
+            document.getElementById('hudRouteName').textContent = route.name;
+            document.getElementById('hudPlayerTag').textContent = `● ${save.playerName || 'YOU'}`;
+            document.getElementById('menuOverlay').classList.add('hidden');
+            document.getElementById('resultsOverlay').classList.add('hidden');
+            document.getElementById('raceHud').classList.remove('hidden');
+            document.getElementById('countdownOverlay').classList.remove('hidden');
+        }
+
+        function positionRacerMesh(r) {
+            const uWrapped = ((r.u % 1) + 1) % 1;
+            trackCurve.getPointAt(uWrapped, tempVec);
+            trackCurve.getTangentAt(uWrapped, tempTan).normalize();
+            tempRight.crossVectors(tempTan, UP).normalize();
+
+            r.model.group.position.copy(tempVec).addScaledVector(tempRight, r.laneOffset);
+            r.model.group.position.y = r.y;
+            r.model.group.rotation.y = Math.atan2(tempTan.x, tempTan.z);
+        }
+
+        // ---------- 9. SIMULATION UPDATE ----------
+
+        function updateSimulation(dt) {
+            if (gameMode === 'menu') {
+                menuOrbitAngle += dt * 0.35;
+                if (playerRacer) {
+                    playerRacer.legPhase += dt * 8;
+                    animateHorseModel(playerRacer, 18);
+                }
+                const camR = 6.2;
+                camera.position.set(Math.sin(menuOrbitAngle) * camR, 3.2, Math.cos(menuOrbitAngle) * camR);
+                camera.lookAt(0, 1.8, 0);
+                return;
+            }
+
+            if (gameMode === 'countdown') {
+                countdownTimer -= dt;
+                const n = Math.ceil(countdownTimer);
+                const ct = document.getElementById('countdownText');
+                if (n !== lastCountInt && n >= 1 && n <= 3) {
+                    lastCountInt = n;
+                    ct.textContent = n;
+                    ct.className = 'font-arcade text-8xl sm:text-9xl font-bold text-amber-300 drop-shadow-[0_10px_0_rgba(0,0,0,0.7)] animate-pop';
+                    sfx.countdown(false);
+                }
+                if (countdownTimer <= 0) {
+                    ct.textContent = 'GO!';
+                    ct.className = 'font-arcade text-8xl sm:text-9xl font-bold text-emerald-300 drop-shadow-[0_10px_0_rgba(0,0,0,0.7)] animate-pop';
+                    sfx.countdown(true);
+                    gameMode = 'racing';
+                    setTimeout(() => document.getElementById('countdownOverlay').classList.add('hidden'), 500);
+                }
+                updateChaseCamera(dt);
+                return;
+            }
+
+            if (gameMode === 'racing') {
+                raceTime += dt;
+
+                racers.forEach(r => {
+                    if (r.stumbleTimer > 0) r.stumbleTimer = Math.max(0, r.stumbleTimer - dt);
+                    if (r.hitCooldown > 0) r.hitCooldown = Math.max(0, r.hitCooldown - dt);
+
+                    if (r.isPlayer && !r.finished) {
+                        // Player Controls: W/Up accelerates, S/Down brakes, gentle cruise when neither pressed
+                        const targetSpeed = keys.w
+                            ? r.horse.maxSpeed
+                            : (keys.s ? r.horse.maxSpeed * 0.42 : r.horse.maxSpeed * 0.78);
+
+                        if (r.stumbleTimer <= 0) {
+                            const rate = keys.w ? r.horse.accel : 14;
+                            r.speed += (targetSpeed - r.speed) * Math.min(1, dt * (rate / 10));
+                        }
+
+                        // Steering A/D or Left/Right
+                        if (keys.a) r.laneOffset -= r.horse.steerSpeed * dt;
+                        if (keys.d) r.laneOffset += r.horse.steerSpeed * dt;
+                        r.laneOffset = Math.max(-LANE_LIMIT, Math.min(LANE_LIMIT, r.laneOffset));
+
+                        r.ducking = keys.shift && r.y <= 0.05;
+                    } else if (!r.finished) {
+                        // AI Bot Logic
+                        const targetSpeed = r.horse.maxSpeed * r.aiSkill;
+                        if (r.stumbleTimer <= 0) {
+                            r.speed += (targetSpeed - r.speed) * Math.min(1, dt * 2.2);
+                        }
+                        // Slight lane weaving
+                        r.laneOffset += (r.targetLane - r.laneOffset) * Math.min(1, dt * 1.8);
+                        if (Math.random() < 0.01) r.targetLane = (Math.random() - 0.5) * (LANE_LIMIT * 1.6);
+
+                        // React to upcoming obstacles
+                        r.ducking = false;
+                        for (const obs of obstacles) {
+                            let du = obs.u - (r.u % 1);
+                            if (du < 0) du += 1;
+                            const distMeters = du * trackLength;
+                            if (distMeters > 4 && distMeters < 11) {
+                                if (obs.type === 'low' && r.y <= 0.05 && Math.random() < 0.92) {
+                                    r.vy = r.horse.jumpVel;
+                                } else if (obs.type === 'overhead' && Math.random() < 0.92) {
+                                    r.ducking = true;
+                                }
+                            }
+                        }
+                    } else {
+                        // Post-finish coast down
+                        r.speed *= Math.max(0, 1 - dt * 1.5);
+                        r.ducking = false;
+                    }
+
+                    // Advance along spline
+                    const prevU = r.u;
+                    r.u += (r.speed * dt) / trackLength;
+                    if (r.u >= 1) {
+                        r.u -= 1;
+                        if (!r.finished) {
+                            r.lap++;
+                            if (r.isPlayer && r.lap <= currentRoute.laps) {
+                                sfx.lap();
+                                showActionBadge(`LAP ${r.lap}!`, 'bg-sky-400 text-slate-950');
+                            }
+                            if (r.lap > currentRoute.laps) {
+                                r.finished = true;
+                                r.finishTime = raceTime;
+                                if (r.isPlayer) endRace();
+                            }
+                        }
+                    }
+                    r.progress = r.finished ? (currentRoute.laps + 1 - r.finishTime / 1000) : ((r.lap - 1) + r.u);
+
+                    // Jump Physics
+                    if (r.y > 0 || r.vy > 0) {
+                        r.y += r.vy * dt;
+                        r.vy -= 38 * dt; // gravity
+                        if (r.y <= 0) { r.y = 0; r.vy = 0; }
+                    }
+
+                    // Obstacle Collision
+                    if (!r.finished && r.hitCooldown <= 0) {
+                        for (const obs of obstacles) {
+                            let du = Math.abs(obs.u - r.u);
+                            if (du > 0.5) du = 1 - du;
+                            if (du * trackLength < 1.35) {
+                                if (obs.type === 'low' && r.y < 1.05) {
+                                    r.speed *= 0.48;
+                                    r.stumbleTimer = 0.55;
+                                    r.hitCooldown = 0.8;
+                                    if (r.isPlayer) {
+                                        sfx.hit();
+                                        showActionBadge('BUMP! JUMP!', 'bg-rose-500 text-white');
+                                    }
+                                } else if (obs.type === 'overhead' && !r.ducking) {
+                                    r.speed *= 0.52;
+                                    r.stumbleTimer = 0.55;
+                                    r.hitCooldown = 0.8;
+                                    if (r.isPlayer) {
+                                        sfx.hit();
+                                        showActionBadge('OUCH! DUCK!', 'bg-rose-500 text-white');
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    animateHorseModel(r, r.speed);
+                    positionRacerMesh(r);
+                });
+
+                updateChaseCamera(dt);
+                updateRaceHud();
+                drawMinimap();
+            }
+        }
+
+        function animateHorseModel(r, speed) {
+            r.legPhase += (speed * 0.42 + 1) * 0.045;
+            const amp = Math.min(0.85, speed / 34);
+            const legs = r.model.legs;
+            legs[0].rotation.x = Math.sin(r.legPhase) * amp;
+            legs[1].rotation.x = Math.cos(r.legPhase) * amp;
+            legs[2].rotation.x = Math.cos(r.legPhase) * amp;
+            legs[3].rotation.x = Math.sin(r.legPhase) * amp;
+
+            // Jumping tilt & Ducking crouch
+            const targetPitch = r.y > 0.1 ? -Math.max(-0.35, Math.min(0.35, r.vy / 38)) : 0;
+            r.model.bodyPivot.rotation.x += (targetPitch - r.model.bodyPivot.rotation.x) * 0.2;
+            r.model.bodyPivot.position.y = r.ducking ? 1.15 : 1.45 + Math.abs(Math.sin(r.legPhase * 2)) * 0.08 * amp;
+
+            const targetJockeyRot = r.ducking ? 0.95 : 0.12;
+            const targetJockeyY = r.ducking ? 0.25 : 0.55;
+            r.model.jockeyPivot.rotation.x += (targetJockeyRot - r.model.jockeyPivot.rotation.x) * 0.25;
+            r.model.jockeyPivot.position.y += (targetJockeyY - r.model.jockeyPivot.position.y) * 0.25;
+        }
+
+        function updateChaseCamera(dt) {
+            if (!playerRacer) return;
+            const uWrapped = ((playerRacer.u % 1) + 1) % 1;
+            trackCurve.getPointAt(uWrapped, tempVec);
+            trackCurve.getTangentAt(uWrapped, tempTan).normalize();
+            tempRight.crossVectors(tempTan, UP).normalize();
+
+            const targetPos = tempVec.clone()
+                .addScaledVector(tempRight, playerRacer.laneOffset * 0.72)
+                .addScaledVector(tempTan, -12.5);
+            targetPos.y = 6.2 + playerRacer.y * 0.35;
+
+            camera.position.lerp(targetPos, Math.min(1, dt * 8));
+
+            const lookTarget = tempVec.clone()
+                .addScaledVector(tempRight, playerRacer.laneOffset * 0.65)
+                .addScaledVector(tempTan, 8);
+            lookTarget.y = 2.0;
+            camera.lookAt(lookTarget);
+        }
+
+        function getStandings() {
+            return [...racers].sort((a, b) => b.progress - a.progress);
+        }
+
+        function ordinal(n) {
+            return n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : n + 'th';
+        }
+
+        function updateRaceHud() {
+            const sorted = getStandings();
+            const pos = sorted.findIndex(r => r.isPlayer) + 1;
+            document.getElementById('hudPos').textContent = ordinal(pos);
+            document.getElementById('hudLap').textContent = `${Math.min(currentRoute.laps, playerRacer.lap)} / ${currentRoute.laps}`;
+            document.getElementById('hudTime').textContent = `${raceTime.toFixed(1)}s`;
+            document.getElementById('hudSpeed').textContent = `${Math.round(playerRacer.speed * 1.9)} km/h`;
+        }
+
+        // ---------- 10. 2D CORNER MINIMAP ----------
+
+        const mmCanvas = document.getElementById('minimapCanvas');
+        const mmCtx = mmCanvas.getContext('2d');
+
+        function drawMinimap() {
+            if (minimapPoints.length === 0) return;
+            const W = mmCanvas.width, H = mmCanvas.height;
+            mmCtx.clearRect(0, 0, W, H);
+
+            let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+            minimapPoints.forEach(p => {
+                if (p.x < minX) minX = p.x;
+                if (p.x > maxX) maxX = p.x;
+                if (p.z < minZ) minZ = p.z;
+                if (p.z > maxZ) maxZ = p.z;
+            });
+            const pad = 16;
+            const scale = Math.min((W - pad * 2) / (maxX - minX), (H - pad * 2) / (maxZ - minZ));
+            const offX = (W - (maxX - minX) * scale) / 2;
+            const offZ = (H - (maxZ - minZ) * scale) / 2;
+            const toXY = (x, z) => [offX + (x - minX) * scale, offZ + (z - minZ) * scale];
+
+            // Route outline
+            mmCtx.strokeStyle = 'rgba(255,255,255,0.35)';
+            mmCtx.lineWidth = 7;
+            mmCtx.lineCap = 'round';
+            mmCtx.lineJoin = 'round';
+            mmCtx.beginPath();
+            minimapPoints.forEach((p, i) => {
+                const [mx, mz] = toXY(p.x, p.z);
+                if (i === 0) mmCtx.moveTo(mx, mz); else mmCtx.lineTo(mx, mz);
+            });
+            mmCtx.closePath();
+            mmCtx.stroke();
+
+            // Start line dot
+            const [sx, sz] = toXY(minimapPoints[0].x, minimapPoints[0].z);
+            mmCtx.fillStyle = '#ffffff';
+            mmCtx.fillRect(sx - 4, sz - 4, 8, 8);
+
+            // Racer dots
+            racers.forEach(r => {
+                const u = ((r.u % 1) + 1) % 1;
+                const pt = trackCurve.getPointAt(u);
+                const [rx, rz] = toXY(pt.x, pt.z);
+                mmCtx.beginPath();
+                mmCtx.arc(rx, rz, r.isPlayer ? 5.5 : 3.5, 0, Math.PI * 2);
+                mmCtx.fillStyle = r.isPlayer ? '#facc15' : r.colors.jersey;
+                mmCtx.fill();
+                if (r.isPlayer) {
+                    mmCtx.lineWidth = 2;
+                    mmCtx.strokeStyle = '#ffffff';
+                    mmCtx.stroke();
+                }
+            });
+        }
+
+        // ---------- 11. FINISH & PODIUM ----------
+
+        function endRace() {
+            gameMode = 'results';
+            document.getElementById('raceHud').classList.add('hidden');
+            const sorted = getStandings();
+            const pPlace = sorted.findIndex(r => r.isPlayer) + 1;
+
+            const cDelta = CREDIT_REWARDS[pPlace] ?? 0;
+            const tDelta = TOKEN_REWARDS[pPlace] ?? 0;
+            save.credits = Math.max(0, save.credits + cDelta);
+            save.tokens += tDelta;
+
+            // Update persistent stats & recent history for Player and all 5 AI Bots
+            sorted.forEach((r, idx) => {
+                const place = idx + 1;
+                const prof = save.profiles[r.id];
+                if (!prof) return;
+                prof.races = (prof.races || 0) + 1;
+                if (place === 1) prof.firsts = (prof.firsts || 0) + 1;
+                if (place === 2) prof.seconds = (prof.seconds || 0) + 1;
+                if (place === 3) prof.thirds = (prof.thirds || 0) + 1;
+                if (!Array.isArray(prof.history)) prof.history = [];
+                prof.history.unshift({
+                    route: currentRoute.name,
+                    place,
+                    time: r.finished ? `${r.finishTime.toFixed(2)}s` : `${raceTime.toFixed(2)}s`,
+                    horse: r.horse.name
+                });
+                if (prof.history.length > 20) prof.history = prof.history.slice(0, 20);
+            });
+
+            persistSave();
+            updateCurrencies();
+            sfx.finish(pPlace);
+
+            const trophies = { 1: '🏆', 2: '🥈', 3: '🥉', 4: '🎖️', 5: '💨', 6: '🐢' };
+            document.getElementById('resEmoji').textContent = trophies[pPlace] || '🏁';
+            document.getElementById('resTitle').textContent = `${ordinal(pPlace)} Place!`;
+            document.getElementById('resSub').textContent = pPlace <= 3 ? 'Podium finish! Amazing ride!' : 'Keep practicing to climb the podium!';
+            document.getElementById('resTime').textContent = `${playerRacer.finishTime.toFixed(2)}s`;
+            document.getElementById('resCreditDelta').textContent = cDelta >= 0 ? `+${cDelta}` : `${cDelta}`;
+            document.getElementById('resCreditDelta').className = `font-arcade text-lg font-bold ${cDelta >= 0 ? 'text-amber-300' : 'text-rose-400'}`;
+            document.getElementById('resCreditBox').className = `rounded-2xl p-2.5 text-center border ${cDelta >= 0 ? 'bg-amber-500/20 border-amber-400/40' : 'bg-rose-500/20 border-rose-400/40'}`;
+            document.getElementById('resTokenDelta').textContent = `+${tDelta}`;
+
+            // Podium Cards (2nd, 1st, 3rd visual layout)
+            const order = [sorted[1], sorted[0], sorted[2]];
+            const labels = ['2nd', '1st', '3rd'];
+            const heights = ['h-24', 'h-28', 'h-20'];
+            const borders = ['border-slate-300/60', 'border-amber-400', 'border-orange-400/70'];
+            document.getElementById('podiumGrid').innerHTML = order.map((r, idx) => `
+                <div class="${heights[idx]} rounded-2xl bg-slate-900/80 border-2 ${borders[idx]} p-2 flex flex-col items-center justify-center text-center">
+                    <div class="font-arcade text-lg ${idx === 1 ? 'text-amber-300' : idx === 0 ? 'text-slate-200' : 'text-orange-400'}">${labels[idx]}</div>
+                    <div class="font-bold text-xs text-white truncate w-full">${r ? r.name : '-'}</div>
+                    <div class="text-[10px] text-slate-400 truncate w-full">${r ? r.horse.name : ''}</div>
+                </div>
+            `).join('');
+
+            // Full standings rows
+            document.getElementById('fullStandings').innerHTML = sorted.map((r, i) => `
+                <div class="flex items-center justify-between px-3 py-1.5 rounded-xl text-xs border ${
+                    r.isPlayer ? 'bg-emerald-500/25 border-emerald-400/60' : 'bg-slate-900/60 border-white/10'
+                }">
+                    <div class="flex items-center gap-2">
+                        <span class="font-arcade text-sm w-7">${ordinal(i + 1)}</span>
+                        <span class="w-3 h-3 rounded-full" style="background:${r.colors.jersey}"></span>
+                        <span class="font-bold text-white">${r.isPlayer ? (save.playerName || 'YOU') : r.name}</span>
+                        <span class="text-slate-400">(${r.horse.name})</span>
+                    </div>
+                    <span class="font-arcade text-slate-300">${r.finished ? r.finishTime.toFixed(2) + 's' : 'Racing...'}</span>
+                </div>
+            `).join('');
+
+            document.getElementById('resultsOverlay').classList.remove('hidden');
+        }
+
+        // ---------- 12. MENU RENDERING & PREVIEW ----------
+
+        function setupMenuPreview() {
+            gameMode = 'menu';
+            while (worldGroup.children.length > 0) worldGroup.remove(worldGroup.children[0]);
+            clearRacers();
+
+            scene.background = new THREE.Color(0x1e3a2f);
+            scene.fog = new THREE.FogExp2(0x1e3a2f, 0.03);
+
+            const pedestal = new THREE.Mesh(
+                new THREE.CylinderGeometry(3.8, 4.2, 0.5, 32),
+                new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.3 })
+            );
+            pedestal.position.y = -0.25;
+            pedestal.receiveShadow = true;
+            worldGroup.add(pedestal);
+
+            const model = createHorseMesh(getActiveSkinColors());
+            scene.add(model.group);
+            playerRacer = { model, legPhase: 0, ducking: false, y: 0, vy: 0 };
+            racers = [playerRacer];
+        }
+
+        function refreshPreviewColors() {
+            if (gameMode === 'menu' && playerRacer) {
+                const c = getActiveSkinColors();
+                playerRacer.model.mats.coatMat.color.set(c.coat);
+                playerRacer.model.mats.maneMat.color.set(c.mane);
+                playerRacer.model.mats.saddleMat.color.set(c.saddle);
+                playerRacer.model.mats.jerseyMat.color.set(c.jersey);
+                playerRacer.model.mats.helmetMat.color.set(c.helmet);
+            }
+        }
+
+        function updateCurrencies() {
+            document.getElementById('uiCredits').textContent = save.credits;
+            document.getElementById('uiTokens').textContent = save.tokens;
+            document.getElementById('muteIcon').textContent = save.muted ? '🔇' : '🔊';
+        }
+
+        function renderRoutes() {
+            const g = document.getElementById('routeGrid');
+            g.innerHTML = ROUTES.map(r => {
+                const unlocked = save.unlockedRoutes.includes(r.id);
+                const selected = save.selectedRoute === r.id;
+                const canBuy = save.tokens >= r.tokenCost;
+                return `
+                    <div class="rounded-2xl p-3.5 border-2 flex flex-col justify-between transition-all ${
+                        selected ? 'bg-emerald-900/50 border-emerald-400' : 'bg-slate-900/65 border-white/10'
+                    }">
+                        <div>
+                            <div class="flex items-start justify-between gap-2 mb-1">
+                                <h3 class="font-arcade text-base text-white">${r.name}</h3>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${r.diffColor}">${r.difficulty}</span>
+                            </div>
+                            <p class="text-xs text-slate-300 mb-3">${r.laps} Laps • ${r.obstacleCount} Obstacles</p>
+                        </div>
+                        ${
+                            selected
+                                ? `<button disabled class="w-full py-2 rounded-xl bg-emerald-400/20 border border-emerald-400/50 text-emerald-300 font-arcade text-sm font-bold">✓ SELECTED</button>`
+                                : unlocked
+                                    ? `<button data-route="${r.id}" class="btn-route btn-arcade w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-arcade text-sm font-bold">SELECT</button>`
+                                    : `<button data-buy-route="${r.id}" ${canBuy ? '' : 'disabled'} class="btn-buy-route btn-arcade w-full py-2 rounded-xl bg-sky-400 text-slate-950 font-arcade text-sm font-bold">🎟️ ${r.tokenCost} Tokens</button>`
+                        }
+                    </div>
+                `;
+            }).join('');
+
+            g.querySelectorAll('.btn-route').forEach(b => b.addEventListener('click', () => {
+                save.selectedRoute = b.dataset.route; persistSave(); renderRoutes(); sfx.click();
+            }));
+            g.querySelectorAll('.btn-buy-route').forEach(b => b.addEventListener('click', () => {
+                const rt = ROUTES.find(x => x.id === b.dataset.buyRoute);
+                if (rt && save.tokens >= rt.tokenCost) {
+                    save.tokens -= rt.tokenCost;
+                    save.unlockedRoutes.push(rt.id);
+                    save.selectedRoute = rt.id;
+                    persistSave(); updateCurrencies(); renderRoutes(); sfx.lap();
+                    showToast(`Unlocked ${rt.name}!`, 'border-sky-400');
+                }
+            }));
+        }
+
+        function renderHorses() {
+            const g = document.getElementById('horseGrid');
+            g.innerHTML = HORSES.map(h => {
+                const unlocked = save.unlockedHorses.includes(h.id);
+                const selected = save.selectedHorse === h.id;
+                const canBuy = save.credits >= h.cost;
+                return `
+                    <div class="rounded-2xl p-3.5 border-2 flex flex-col justify-between ${
+                        selected ? 'bg-emerald-900/50 border-emerald-400' : 'bg-slate-900/65 border-white/10'
+                    }">
+                        <div>
+                            <div class="flex items-start justify-between mb-1">
+                                <h3 class="font-arcade text-base text-white">${h.name}</h3>
+                                <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-white/10 text-emerald-300">${h.role}</span>
+                            </div>
+                            <p class="text-xs text-slate-300 mb-2.5">${h.desc}</p>
+                            <div class="space-y-1.5 text-[10px] font-bold mb-3">
+                                <div class="flex justify-between"><span>Speed</span><span>${h.stats.speed}</span></div>
+                                <div class="h-1.5 bg-slate-950 rounded-full"><div class="h-full bg-amber-400 rounded-full" style="width:${h.stats.speed}%"></div></div>
+                                <div class="flex justify-between"><span>Jump</span><span>${h.stats.jump}</span></div>
+                                <div class="h-1.5 bg-slate-950 rounded-full"><div class="h-full bg-sky-400 rounded-full" style="width:${h.stats.jump}%"></div></div>
+                                <div class="flex justify-between"><span>Control</span><span>${h.stats.accel}</span></div>
+                                <div class="h-1.5 bg-slate-950 rounded-full"><div class="h-full bg-emerald-400 rounded-full" style="width:${h.stats.accel}%"></div></div>
+                            </div>
+                        </div>
+                        ${
+                            selected
+                                ? `<button disabled class="w-full py-2 rounded-xl bg-emerald-400/20 border border-emerald-400/50 text-emerald-300 font-arcade text-sm font-bold">✓ SELECTED</button>`
+                                : unlocked
+                                    ? `<button data-horse="${h.id}" class="btn-horse btn-arcade w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-arcade text-sm font-bold">SELECT</button>`
+                                    : `<button data-buy-horse="${h.id}" ${canBuy ? '' : 'disabled'} class="btn-buy-horse btn-arcade w-full py-2 rounded-xl bg-amber-400 text-slate-950 font-arcade text-sm font-bold">🪙 ${h.cost}</button>`
+                        }
+                    </div>
+                `;
+            }).join('');
+
+            g.querySelectorAll('.btn-horse').forEach(b => b.addEventListener('click', () => {
+                save.selectedHorse = b.dataset.horse; persistSave(); renderHorses(); sfx.click();
+                const chosen = HORSES.find(x => x.id === save.selectedHorse);
+                if (chosen) showToast(`Selected ${chosen.name}!`);
+            }));
+            g.querySelectorAll('.btn-buy-horse').forEach(b => b.addEventListener('click', () => {
+                const hr = HORSES.find(x => x.id === b.dataset.buyHorse);
+                if (!hr) return;
+                if (save.credits >= hr.cost) {
+                    save.credits -= hr.cost;
+                    save.unlockedHorses.push(hr.id);
+                    save.selectedHorse = hr.id;
+                    persistSave(); updateCurrencies(); renderHorses(); sfx.lap();
+                    showToast(`Unlocked ${hr.name}!`, 'border-amber-400');
+                } else {
+                    sfx.hit();
+                    showToast(`Need ${hr.cost - save.credits} more credits for ${hr.name}!`, 'border-rose-400');
+                }
+            }));
+        }
+
+        function renderSkins() {
+            const g = document.getElementById('skinGrid');
+            g.innerHTML = SKINS.map(s => {
+                const unlocked = save.unlockedSkins.includes(s.id);
+                const equipped = save.equippedSkin === s.id;
+                const canBuy = save.credits >= s.cost;
+                return `
+                    <div class="rounded-2xl p-3.5 border-2 flex flex-col justify-between ${
+                        equipped ? 'bg-amber-900/35 border-amber-400' : 'bg-slate-900/65 border-white/10'
+                    }">
+                        <div class="flex items-center justify-between mb-3">
+                            <h3 class="font-arcade text-base text-white">${s.name}</h3>
+                            <div class="flex -space-x-1">
+                                <span class="w-5 h-5 rounded-full border border-white/60" style="background:${s.coat}"></span>
+                                <span class="w-5 h-5 rounded-full border border-white/60" style="background:${s.mane}"></span>
+                                <span class="w-5 h-5 rounded-full border border-white/60" style="background:${s.jersey}"></span>
+                            </div>
+                        </div>
+                        ${
+                            equipped
+                                ? `<button disabled class="w-full py-2 rounded-xl bg-amber-400/20 border border-amber-400/50 text-amber-300 font-arcade text-sm font-bold">✓ EQUIPPED</button>`
+                                : unlocked
+                                    ? `<button data-skin="${s.id}" class="btn-skin btn-arcade w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-arcade text-sm font-bold">EQUIP</button>`
+                                    : `<button data-buy-skin="${s.id}" ${canBuy ? '' : 'disabled'} class="btn-buy-skin btn-arcade w-full py-2 rounded-xl bg-amber-400 text-slate-950 font-arcade text-sm font-bold">🪙 ${s.cost}</button>`
+                        }
+                    </div>
+                `;
+            }).join('');
+
+            g.querySelectorAll('.btn-skin').forEach(b => b.addEventListener('click', () => {
+                save.equippedSkin = b.dataset.skin; persistSave(); renderSkins(); refreshPreviewColors(); sfx.click();
+                const sk = SKINS.find(x => x.id === save.equippedSkin);
+                if (sk) showToast(`Equipped ${sk.name} skin!`);
+            }));
+            g.querySelectorAll('.btn-buy-skin').forEach(b => b.addEventListener('click', () => {
+                const sk = SKINS.find(x => x.id === b.dataset.buySkin);
+                if (!sk) return;
+                if (save.credits >= sk.cost) {
+                    save.credits -= sk.cost;
+                    save.unlockedSkins.push(sk.id);
+                    save.equippedSkin = sk.id;
+                    persistSave(); updateCurrencies(); renderSkins(); refreshPreviewColors(); sfx.lap();
+                    showToast(`Unlocked ${sk.name}!`, 'border-amber-400');
+                } else {
+                    sfx.hit();
+                    showToast(`Need ${sk.cost - save.credits} more credits for ${sk.name}!`, 'border-rose-400');
+                }
+            }));
+        }
+
+        function renderStudio() {
+            const locked = document.getElementById('studioLocked');
+            const unlocked = document.getElementById('studioUnlocked');
+            if (save.studioUnlocked) {
+                locked.classList.add('hidden');
+                unlocked.classList.remove('hidden');
+                document.getElementById('colCoat').value = save.customSkin.coat;
+                document.getElementById('colMane').value = save.customSkin.mane;
+                document.getElementById('colSaddle').value = save.customSkin.saddle;
+                document.getElementById('colJersey').value = save.customSkin.jersey;
+                document.getElementById('colHelmet').value = save.customSkin.helmet;
+            } else {
+                locked.classList.remove('hidden');
+                unlocked.classList.add('hidden');
+                const btn = document.getElementById('unlockStudioBtn');
+                const hint = document.getElementById('studioCostHint');
+                btn.disabled = save.credits < STUDIO_COST;
+                if (hint) {
+                    hint.textContent = save.credits >= STUDIO_COST
+                        ? `You have ${save.credits} credits — ready to unlock!`
+                        : `You have ${save.credits} / ${STUDIO_COST} credits (${STUDIO_COST - save.credits} more needed).`;
+                }
+            }
+        }
+
+        function renderProfiles() {
+            const sel = document.getElementById('profileSelector');
+            const det = document.getElementById('profileDetail');
+            const allIds = ['player', ...BOT_ROSTER.map(b => b.id)];
+
+            sel.innerHTML = allIds.map(id => {
+                const p = save.profiles[id];
+                const isActive = id === activeProfileId;
+                return `
+                    <button data-pid="${id}" class="prof-btn btn-arcade px-3 py-1.5 rounded-xl text-xs font-arcade font-bold border ${
+                        isActive
+                            ? 'bg-emerald-400 text-slate-950 border-emerald-200'
+                            : 'bg-slate-900/75 text-slate-200 border-white/15'
+                    }">
+                        ${p.isPlayer ? '⭐ ' : '🤖 '}${p.name}
+                    </button>
+                `;
+            }).join('');
+
+            sel.querySelectorAll('.prof-btn').forEach(b => b.addEventListener('click', () => {
+                activeProfileId = b.dataset.pid;
+                sfx.click();
+                renderProfiles();
+            }));
+
+            const prof = save.profiles[activeProfileId] || save.profiles.player;
+            const isPlayer = prof.isPlayer;
+            const botInfo = isPlayer ? null : BOT_ROSTER.find(b => b.id === prof.id);
+            const curHorse = isPlayer
+                ? (HORSES.find(h => h.id === save.selectedHorse) || HORSES[0])
+                : (HORSES.find(h => h.id === botInfo.horseId) || HORSES[0]);
+            const curColors = isPlayer
+                ? getActiveSkinColors()
+                : (SKINS.find(s => s.id === botInfo.skinId) || SKINS[0]);
+
+            const historyHtml = (prof.history && prof.history.length > 0)
+                ? prof.history.slice(0, 20).map(h => {
+                    const pCls = h.place === 1 ? 'text-amber-300' : h.place === 2 ? 'text-slate-200' : h.place === 3 ? 'text-orange-400' : 'text-slate-400';
+                    return `
+                        <div class="flex items-center justify-between px-3 py-1.5 rounded-xl bg-slate-900/70 border border-white/10 text-xs">
+                            <div class="flex items-center gap-2 min-w-0">
+                                <span class="font-arcade font-bold w-8 ${pCls}">${ordinal(h.place)}</span>
+                                <span class="font-semibold text-white truncate">${h.route}</span>
+                                <span class="text-slate-400 hidden sm:inline truncate">• ${h.horse}</span>
+                            </div>
+                            <span class="font-arcade text-emerald-300">${h.time}</span>
+                        </div>
+                    `;
+                }).join('')
+                : `<div class="text-center py-4 text-xs text-slate-400 bg-slate-900/40 rounded-xl border border-white/5">No races recorded yet. Finish a race to build history!</div>`;
+
+            det.innerHTML = `
+                <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/10">
+                    <div class="flex items-center gap-3">
+                        <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl border-2 border-white/25" style="background:${curColors.jersey}">
+                            ${isPlayer ? '🏇' : '🤖'}
+                        </div>
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <h3 class="font-arcade text-2xl text-white leading-none">${prof.name}</h3>
+                                <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${isPlayer ? 'bg-amber-400/20 text-amber-300 border border-amber-400/40' : 'bg-sky-400/20 text-sky-300 border border-sky-400/40'}">
+                                    ${isPlayer ? 'You' : 'AI Bot'}
+                                </span>
+                            </div>
+                            <div class="text-xs text-slate-300 mt-1">
+                                Breed: <span class="font-bold text-emerald-300">${curHorse.name}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    ${isPlayer ? `
+                        <div class="flex items-center gap-2">
+                            <input id="playerNameInput" type="text" maxlength="16" value="${save.playerName || 'Player'}" placeholder="Your name" class="px-3 py-1.5 rounded-xl bg-slate-900 border border-white/25 text-white text-sm font-semibold w-36 focus:outline-none focus:border-emerald-400">
+                            <button id="saveNameBtn" class="btn-arcade px-3.5 py-1.5 rounded-xl bg-emerald-500 text-slate-950 font-arcade text-xs font-bold">Save Name</button>
+                        </div>
+                    ` : ''}
+                </div>
+
+                <!-- Current Color Swatches -->
+                <div class="flex flex-wrap items-center gap-4 text-xs">
+                    <div class="flex items-center gap-2 bg-slate-900/70 px-3 py-1.5 rounded-xl border border-white/10">
+                        <span class="w-4 h-4 rounded-full border border-white/60" style="background:${curColors.coat}"></span>
+                        <span class="text-slate-300 font-semibold">Horse Coat</span>
+                    </div>
+                    <div class="flex items-center gap-2 bg-slate-900/70 px-3 py-1.5 rounded-xl border border-white/10">
+                        <span class="w-4 h-4 rounded-full border border-white/60" style="background:${curColors.mane}"></span>
+                        <span class="text-slate-300 font-semibold">Mane</span>
+                    </div>
+                    <div class="flex items-center gap-2 bg-slate-900/70 px-3 py-1.5 rounded-xl border border-white/10">
+                        <span class="w-4 h-4 rounded-full border border-white/60" style="background:${curColors.jersey}"></span>
+                        <span class="text-slate-300 font-semibold">Rider / Skin</span>
+                    </div>
+                </div>
+
+                <!-- Podium Stats -->
+                <div class="grid grid-cols-4 gap-2">
+                    <div class="bg-slate-900/80 rounded-2xl p-2.5 text-center border border-amber-400/35">
+                        <div class="text-[10px] uppercase font-bold text-amber-200">🥇 1st</div>
+                        <div class="font-arcade text-xl text-amber-300">${prof.firsts || 0}</div>
+                    </div>
+                    <div class="bg-slate-900/80 rounded-2xl p-2.5 text-center border border-slate-300/35">
+                        <div class="text-[10px] uppercase font-bold text-slate-200">🥈 2nd</div>
+                        <div class="font-arcade text-xl text-white">${prof.seconds || 0}</div>
+                    </div>
+                    <div class="bg-slate-900/80 rounded-2xl p-2.5 text-center border border-orange-400/35">
+                        <div class="text-[10px] uppercase font-bold text-orange-200">🥉 3rd</div>
+                        <div class="font-arcade text-xl text-orange-300">${prof.thirds || 0}</div>
+                    </div>
+                    <div class="bg-slate-900/80 rounded-2xl p-2.5 text-center border border-white/15">
+                        <div class="text-[10px] uppercase font-bold text-slate-300">Races</div>
+                        <div class="font-arcade text-xl text-emerald-300">${prof.races || 0}</div>
+                    </div>
+                </div>
+
+                <!-- Recent Game History -->
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <div class="font-arcade text-sm text-white">Recent Game History</div>
+                        <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/10 text-slate-300 border border-white/10">Last 20 Games</span>
+                    </div>
+                    <div class="space-y-1.5 max-h-44 overflow-y-auto custom-scroll pr-1">${historyHtml}</div>
+                </div>
+            `;
+
+            if (isPlayer) {
+                const saveBtn = document.getElementById('saveNameBtn');
+                const inp = document.getElementById('playerNameInput');
+                saveBtn.addEventListener('click', () => {
+                    const clean = inp.value.trim().slice(0, 16) || 'Player';
+                    save.playerName = clean;
+                    save.profiles.player.name = clean;
+                    persistSave();
+                    sfx.click();
+                    showToast(`Name updated to ${clean}!`);
+                    renderProfiles();
+                });
+            }
+        }
+
+        // ---------- 13. UI EVENTS ----------
+
+        function switchTab(name) {
+            document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+            const panel = document.getElementById(`tab-${name}`);
+            if (panel) panel.classList.remove('hidden');
+            document.querySelectorAll('.tab-btn').forEach(b => {
+                const active = b.dataset.tab === name;
+                b.className = `tab-btn btn-arcade px-3.5 py-2 rounded-xl font-arcade text-sm font-bold ${
+                    active ? 'bg-gradient-to-b from-emerald-400 to-emerald-600 text-slate-950' : 'bg-slate-800 text-slate-200 border border-white/10'
+                }`;
+            });
+            if (gameMode === 'menu') {
+                if (!playerRacer) setupMenuPreview();
+                else refreshPreviewColors();
+            }
+            if (name === 'routes') renderRoutes();
+            if (name === 'stable') renderHorses();
+            if (name === 'skins') renderSkins();
+            if (name === 'studio') renderStudio();
+            if (name === 'profiles') renderProfiles();
+        }
+
+        document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => {
+            sfx.click(); switchTab(b.dataset.tab);
+        }));
+
+        document.getElementById('unlockStudioBtn').addEventListener('click', () => {
+            if (save.credits >= STUDIO_COST) {
+                save.credits -= STUDIO_COST;
+                save.studioUnlocked = true;
+                save.equippedSkin = 'custom';
+                persistSave(); updateCurrencies(); renderStudio(); refreshPreviewColors(); sfx.lap();
+                showToast('Custom Studio Unlocked! 👑', 'border-amber-400');
+            } else {
+                sfx.hit();
+                showToast(`Need ${STUDIO_COST - save.credits} more credits to unlock Custom Studio!`, 'border-rose-400');
+            }
+        });
+
+        ['Coat', 'Mane', 'Saddle', 'Jersey', 'Helmet'].forEach(part => {
+            document.getElementById(`col${part}`).addEventListener('input', (e) => {
+                save.customSkin[part.toLowerCase()] = e.target.value;
+                save.equippedSkin = 'custom';
+                persistSave();
+                refreshPreviewColors();
+            });
+        });
+
+        document.getElementById('equipCustomBtn').addEventListener('click', () => {
+            save.equippedSkin = 'custom'; persistSave(); refreshPreviewColors(); sfx.click();
+            showToast('Equipped Custom Look!');
+        });
+
+        document.getElementById('startRaceBtn').addEventListener('click', startRace);
+        document.getElementById('resRaceAgainBtn').addEventListener('click', startRace);
+        document.getElementById('resRoutesBtn').addEventListener('click', () => {
+            document.getElementById('resultsOverlay').classList.add('hidden');
+            document.getElementById('menuOverlay').classList.remove('hidden');
+            setupMenuPreview(); switchTab('routes');
+        });
+        document.getElementById('resShopBtn').addEventListener('click', () => {
+            document.getElementById('resultsOverlay').classList.add('hidden');
+            document.getElementById('menuOverlay').classList.remove('hidden');
+            setupMenuPreview(); switchTab('skins');
+        });
+        document.getElementById('resProfilesBtn').addEventListener('click', () => {
+            document.getElementById('resultsOverlay').classList.add('hidden');
+            document.getElementById('menuOverlay').classList.remove('hidden');
+            setupMenuPreview(); switchTab('profiles');
+        });
+        document.getElementById('exitRaceBtn').addEventListener('click', () => {
+            document.getElementById('raceHud').classList.add('hidden');
+            document.getElementById('countdownOverlay').classList.add('hidden');
+            document.getElementById('menuOverlay').classList.remove('hidden');
+            setupMenuPreview(); switchTab('routes');
+        });
+
+        document.getElementById('muteBtn').addEventListener('click', () => {
+            save.muted = !save.muted; persistSave(); updateCurrencies();
+        });
+
+        document.getElementById('resetBtn').addEventListener('click', () => document.getElementById('resetModal').classList.remove('hidden'));
+        document.getElementById('cancelResetBtn').addEventListener('click', () => document.getElementById('resetModal').classList.add('hidden'));
+        document.getElementById('confirmResetBtn').addEventListener('click', () => {
+            try { localStorage.removeItem(SAVE_KEY); } catch {}
+            save = defaultSave();
+            activeProfileId = 'player';
+            persistSave(); updateCurrencies();
+            renderRoutes(); renderHorses(); renderSkins(); renderStudio(); renderProfiles(); refreshPreviewColors();
+            document.getElementById('resetModal').classList.add('hidden');
+            showToast('All progress refreshed!', 'border-rose-400');
+        });
+
+        // Clean Resize Handler
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // ---------- 14. MAIN ANIMATION LOOP ----------
+
+        let lastTime = performance.now();
+        function animate(now) {
+            requestAnimationFrame(animate);
+            const dt = Math.min(0.05, (now - lastTime) / 1000);
+            lastTime = now;
+
+            updateSimulation(dt);
+            renderer.render(scene, camera);
+        }
+
+        window.onload = function () {
+            updateCurrencies();
+            setupMenuPreview();
+            switchTab('routes');
+            lastTime = performance.now();
+            requestAnimationFrame(animate);
+        };
+    </script>
+</body>
+</html>
